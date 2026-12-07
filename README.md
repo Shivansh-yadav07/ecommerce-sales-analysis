@@ -60,7 +60,7 @@ For revenue per customer I divide by all registered customers (for example 26-35
 To run the files, replace each path/to/...csv in 01_setup.sql with your own file path and run it in MySQL Workbench.
 
 What I learned
-Loading data carefully. I loaded the wrong file into the customers table at first. I saw it because Customer_ID showed product IDs. I also learned that the column list in LOAD DATA needs one entry for every column in the CSV, or the values shift to the wrong columns. Now I check the first 5 rows after every load.
+Loading data carefully. I learned that the column list in LOAD DATA needs one entry for every column in the CSV, or the values shift to the wrong columns. Now I check the first 5 rows after every load.
 JOIN vs LEFT JOIN. A plain JOIN dropped customers with no Delivered order and gave Rs 1,46,235.56 for age 36-45. A LEFT JOIN with the Delivered condition in ON kept them and gave Rs 1,45,322.84, which matches Excel.
 Check totals after every join. The group revenues must add up to the total revenue. If they don't, the join lost or repeated rows.
 Limits
