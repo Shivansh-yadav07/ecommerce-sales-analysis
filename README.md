@@ -1,156 +1,73 @@
-# Indian E-commerce Sales Analysis (Excel)
+E-commerce Sales Analysis (Excel + MySQL)
 
-An end-to-end analysis of 250,000 e-commerce orders (June 2024 - June 2026): data cleaning in Power Query, a star-schema data model, DAX measures, and an interactive-style Excel dashboard that answers 10 business questions.
+Analysis of two years of Indian e-commerce orders (Jun 2024 - Jun 2026). The goal is to answer 10 business questions about revenue, products, customers, payments, coupons and delivery. Every answer was built in Excel and then re-built in MySQL, and the two results match.
 
-> **Note:** The dataset is synthetic (generated, not from a real company). It is used here to practise a realistic analytics workflow. Findings describe this dataset only.
+Note: the data is synthetic (from Kaggle) and very uniform, so many results look flat. This project is for practising the analysis method, not for drawing real business conclusions.
 
-![Excel dashboard](dashboard_excel.png)
+Data
+File	Rows	Columns	What it holds
+sales.csv	250,000	21	One row per order
+customers.csv	40,000	15	One row per customer
+products.csv	2,000	12	One row per product
+Tools
+Excel: Power Query (cleaning), Data Model (star schema), Power Pivot (DAX measures), PivotTables, dashboard
+MySQL: table setup, data loading, cleaning, and all analysis queries
+Power BI: planned (not done yet)
+Definitions
+Revenue = Total_Amount of Delivered orders only. About 10% of orders are Cancelled or Returned and bring no revenue.
+Average order value (AOV) = revenue / number of Delivered orders.
+Cancellation and return rates use all orders as the base.
+Revenue per customer = revenue / all registered customers in the group, including customers with no Delivered order.
+Data cleaning decisions
+Every order has a Delivery_Date, even Cancelled, Processing, Shipped and Returned ones. Delivery days are calculated for Delivered orders only.
+5 orders have a negative Total_Amount (a Rs 100 DIWALI100 coupon on a tiny order). Kept and flagged.
+Rating and Review_Text are blank for about 52% of orders. Only Delivered orders can be rated, so blanks were left as NULL.
+Pincode stored as text.
+Customer_Name, Email and Phone removed (privacy, not needed).
+State UP changed to Uttar Pradesh.
+Delhi appears as 3 city labels (Delhi NCR, New Delhi, Dwarka). Kept as is. Delhi is reported at state level.
+Total_Orders and Total_Spent in customers do not match sales for 28,523 of 40,000 customers. Removed and calculated from sales.
+Revenue counts Delivered orders only.
+City, State, Customer_Age and Customer_Age_Group were duplicated in sales and customers. Removed from sales.
+Headline numbers (Delivered orders)
+Metric	Value
+Revenue	Rs 474.16 crore (Rs 4,74,15,66,354.41)
+Delivered orders	2,00,139
+Average order value	Rs 23,691.37
+Cancellation rate	5.0%
+Return rate	5.0%
+Key findings
+Monthly revenue is flat at about Rs 19 crore. Highest is Mar 2026 (Rs 19.91 crore). Lowest is Feb 2025 (Rs 17.21 crore, a 28-day month). There is no festive spike.
+Electronics earns 72.6% of revenue (Rs 344.33 crore from 66,757 units). Home, Sports and Fashion follow. Books is the smallest (Rs 1.49 crore).
+Cancellations and returns are about 5% in every category (range 4.9% to 5.1%) and in every payment mode (within 0.2 percentage points).
+UPI brings 53.55% of revenue, COD 31.11%, Debit Card 10.62%, Credit Card 4.72%.
+Age 26-35 brings Rs 205.3 crore (43% of revenue). Customers under 46 earn about 3.3 times more per customer than customers 46 and above.
+Revenue is spread evenly across places. Top states: Uttar Pradesh (Rs 61.87 crore), Rajasthan (Rs 60.47 crore), Haryana (Rs 59.77 crore). All 39 cities earn between Rs 10.8 and 13.6 crore. Madurai is the top city (2.9%).
+Coupons: after subtracting the discount, DIWALI100 is +Rs 515.71 and FLAT50 is +Rs 269.83 per order compared with no coupon. SAVE10 is -Rs 2,062.09. SAVE10 is the coupon to reconsider.
+Delivery takes 4.50 days on average. The fastest and slowest states differ by only about 0.02 days, so there is nothing to act on.
+Discount level does not show a clear effect on units sold per product. The four discount bands range from 122.94 to 127.90 units per product.
+SQL
 
----
+I did the same analysis in MySQL to check the Excel numbers.
 
-## Key Results
+01_setup.sql creates the database and the three tables (with the cleaning decisions already applied), loads the three CSV files, and changes UP to Uttar Pradesh.
+02_business_questions.sql has the KPI queries and one query for each business question.
 
-| Metric | Value |
-|---|---|
-| Total revenue (Delivered orders only) | Rs 474.16 crore (Rs 4,74,15,66,354) |
-| Delivered orders | 2,00,139 |
-| Average order value | Rs 23,691 |
-| Cancellation rate | 5.0% |
-| Return rate | 5.0% |
+The SQL results match Excel: revenue (Rs 4,74,15,66,354.41), delivered orders (2,00,139), AOV, the cancellation and return rates, and all 10 business questions.
 
-**Revenue definition:** only orders with status `Delivered` count as revenue. Cancelled and Returned orders earn nothing, and Processing/Shipped orders are not yet confirmed. Together, cancelled and returned orders carry about 10% of total order value.
+For revenue per customer I divide by all registered customers (for example 26-35: Rs 1,45,996.76). If I divide only by customers who have a Delivered order, the numbers become about 0.6% higher (26-35: Rs 1,47,084.81). I chose the first one because it shows the value of the whole customer base.
 
----
+To run the files, replace each path/to/...csv in 01_setup.sql with your own file path and run it in MySQL Workbench.
 
-## Dataset
-
-Source: Kaggle - *[https://www.kaggle.com/datasets/jatinkhandelwal112/indian-e-commerce-sales-analytics-dataset]*
-
-| Table | Rows | Columns | What it holds |
-|---|---|---|---|
-| `sales` | 250,000 | 21 | One row per order: dates, quantity, prices, coupon, payment mode, status, rating |
-| `customers` | 40,000 | 15 | Customer details, city, state, age group, tier |
-| `products` | 2,000 | 12 | Product name, category, brand, price, discount |
-
----
-
-## Tools and Skills
-
-- **Excel (Microsoft 365):** PivotTables, PivotCharts, dashboard design
-- **Power Query:** data cleaning and transformation
-- **Data Model / Power Pivot:** relationships between tables, DAX measures
-- **Analysis skills:** data quality checks, business-question design, KPI definition, communicating findings
-
----
-
-## Data Model
-
-The workbook uses a star schema:
-
-```
-            dim_date
-               |
-customers --- sales --- products
-```
-
-- **Fact table:** `sales` (one row per order)
-- **Dimension tables:** `customers`, `products`, `dim_date` (a calendar table created in Power Query)
-- **Relationships (many-to-one):** `sales[Customer_ID]` to `customers[Customer_ID]`, `sales[Product_ID]` to `products[Product_ID]`, `sales[Order_Date]` to `dim_date[Date]`
-
----
-
-## Data Cleaning Decisions
-
-Every issue found, what was decided, and why.
-
-| # | Problem found | Decision | Reason |
-|---|---|---|---|
-| 1 | All orders (including Cancelled, Processing, Shipped, Returned) have a `Delivery_Date` | Added `Delivery_Days`, filled only for Delivered orders | A delivery date on an order that never arrived is meaningless and would distort delivery-time analysis |
-| 2 | 5 orders have a negative `Total_Amount` (the DIWALI100 coupon of Rs 100 exceeds order value plus shipping) | Kept the rows, added `Negative_Total_Flag` | Only 5 of 250,000 rows. Financial data should not be silently changed. Also a finding: the coupon has no minimum order value |
-| 3 | `Rating` and `Review_Text` are blank for about 52% of orders | Left blank | Only Delivered orders can be rated. Filling blanks would invent data |
-| 4 | `Pincode` stored as a number | Changed to text | It is an identifier, not a quantity |
-| 5 | `Customer_Name`, `Email`, `Phone` are personal data and answer no business question | Removed | Privacy, smaller model, cleaner field list |
-| 6 | State written as `UP` instead of `Uttar Pradesh` | Replaced with the full name | Consistent names |
-| 7 | Delhi appears under three city labels: `Delhi NCR`, `New Delhi`, `Dwarka` | Kept labels, report Delhi at state level | The labels overlap but are not clear errors. Splitting changes the city ranking |
-| 8 | `Total_Orders` and `Total_Spent` in `customers` do not match `sales` for 28,523 of 40,000 customers | Removed both columns. Customer totals are calculated from `sales` | The summary columns cannot be trusted. `sales` is the source of truth |
-| 9 | `Total_Amount` includes Cancelled, Returned, Processing and Shipped orders | Added `Is_Revenue` (Yes only for Delivered) | Revenue should only include completed sales |
-| 10 | `City`, `State`, `Customer_Age`, `Customer_Age_Group` are duplicated in `sales` and `customers` (100% match) | Removed from `sales`, kept in `customers` | Avoids duplication in the data model |
-
-Duplicate check: `Order_ID`, `Customer_ID` and `Product_ID` are unique in their tables.
-
----
-
-## Business Questions and Findings
-
-| # | Question | Finding |
-|---|---|---|
-| 1 | How does monthly revenue change? Is there a festive spike? | Revenue is stable at about Rs 19 crore per month. Highest: March 2026 (Rs 19.91 crore). Lowest: February 2025 (Rs 17.21 crore), mainly because February has 28 days. No clear festive spike |
-| 2 | Which categories earn the most revenue and sell the most units? | Electronics earns Rs 344.3 crore (72.6% of revenue) and sells 66,757 units (27% of units), so it sells higher-priced items. Books earns the least (Rs 1.49 crore, 0.3%) |
-| 3 | Which categories lose the most orders to cancellation and returns? | About 5% cancelled and 5% returned in every category (range 4.9% to 5.1%). No category stands out |
-| 4 | Do COD orders get cancelled or returned more? | No. COD has 4.90% cancelled and 5.10% returned, within 0.2 percentage points of the other payment modes |
-| 5 | Which payment mode brings the most revenue? | UPI 53.55%, COD 31.11%, Debit Card 10.62%, Credit Card 4.72% |
-| 6 | Which age group brings the most revenue per customer? | Ages 26-35 bring the most revenue (Rs 205.3 crore, 43% of the total) and the most revenue per customer (Rs 1.46 lakh). Under-46 groups earn about 3.3 times more per customer than 46+ groups |
-| 7 | Which states and cities bring the most revenue? | Top states: Uttar Pradesh (Rs 61.87 crore), Rajasthan (Rs 60.47 crore), Haryana (Rs 59.77 crore), within about 4% of each other. Revenue is spread evenly across 39 cities; Madurai leads narrowly with Rs 13.60 crore (2.9%) |
-| 8 | Do coupons increase order value or just reduce revenue? | Coupon orders have 1.3% to 2.6% higher order values. Fixed-amount coupons (DIWALI100, FLAT50) cost Rs 50-100 and pay for themselves. SAVE10 gives away about Rs 2,425 per order for only Rs 363 of extra value, so net revenue per order is about Rs 2,062 lower. Causation cannot be proven from this data |
-| 9 | How long does delivery take? Does it differ by state? | Average delivery is 4.5 days in every state. Fastest (West Bengal) and slowest (Gujarat) differ by about 30 minutes |
-| 10 | Do products with bigger discounts sell more units? | No. Units per product are 123 to 128 in every discount band, with no steady increase |
-
----
-
-## Recommendations
-
-1. **Review the SAVE10 percentage coupon.** It reduces net revenue per order. Consider a cap on the discount amount or a minimum order value.
-2. **Add a minimum order value to flat-amount coupons**, so a Rs 100 discount can never produce a negative order total.
-3. **Treat cancellations and returns as a company-wide issue.** The rate is about 5% each in every category and payment mode, so fixing one segment will not solve it.
-4. **Do not expect discounts to raise volume.** Bigger discounts did not sell more units per product.
-5. **Look into why customers aged 46+ spend about 3.3 times less per customer.** Fewer customers is not the reason: orders per customer are similar across groups, so the difference comes from lower order values.
-
----
-
-## Limitations
-
-- The data is synthetic, so patterns such as flat monthly revenue and uniform delivery times may not appear in real data.
-- No cost or margin data exists, so findings are about **revenue, not profit**.
-- Coupon findings show association, not causation.
-- Delhi is split across three city labels, so city-level Delhi results are not reported.
-- `Pincode` values do not match their cities, so no pincode analysis was done.
-
----
-
-## Key DAX Measures
-
-```
-Total Revenue      = CALCULATE(SUM(sales[Total_Amount]), sales[Is_Revenue] = "Yes")
-Delivered Orders   = CALCULATE(COUNTROWS(sales), sales[Order_Status] = "Delivered")
-Avg Order Value    = DIVIDE([Total Revenue], [Delivered Orders])
-Cancellation Rate  = DIVIDE(CALCULATE(COUNTROWS(sales), sales[Order_Status] = "Cancelled"), COUNTROWS(sales))
-Return Rate        = DIVIDE(CALCULATE(COUNTROWS(sales), sales[Order_Status] = "Returned"), COUNTROWS(sales))
-Revenue per Customer = DIVIDE([Total Revenue], DISTINCTCOUNT(customers[Customer_ID]))
-Units per Product  = DIVIDE(CALCULATE(SUM(sales[Quantity]), sales[Order_Status] = "Delivered"), DISTINCTCOUNT(products[Product_ID]))
-```
-
----
-
-## Repository Structure
-
-```
-ecommerce-sales-analysis/
-|-- README.md
-|-- dashboard_excel.png
-|-- ecommerce_analysis_excel.xlsx   (if file size allows)
-```
-
----
-
-## Next Steps
-
-- [ ] Answer the same questions with **SQL** queries
-- [ ] Repeat the analysis in **Python (Pandas)**
-- [ ] Rebuild the dashboard in **Power BI**, with interactive filters
-
----
-
-## Author
+What I learned
+Loading data carefully. I loaded the wrong file into the customers table at first. I saw it because Customer_ID showed product IDs. I also learned that the column list in LOAD DATA needs one entry for every column in the CSV, or the values shift to the wrong columns. Now I check the first 5 rows after every load.
+JOIN vs LEFT JOIN. A plain JOIN dropped customers with no Delivered order and gave Rs 1,46,235.56 for age 36-45. A LEFT JOIN with the Delivered condition in ON kept them and gave Rs 1,45,322.84, which matches Excel.
+Check totals after every join. The group revenues must add up to the total revenue. If they don't, the join lost or repeated rows.
+Limits
+The data is synthetic and uniform, so real data would show more variation.
+There is no cost data, so this analysis shows revenue, not profit.
+Coupon findings show an association, not proof that a coupon caused higher order values.
+Author
 
 ** Shivansh-yadav07 [Shivansh Yadav] ** - BS Applied AI and Data Science, IIT Jodhpur
 
