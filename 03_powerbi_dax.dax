@@ -1,0 +1,247 @@
+// =====================================================================
+// Project 1: E-commerce sales analysis - Power BI stage
+// All DAX used so far (model objects + verification queries)
+// Expected results (from the Excel and SQL stages) are in the comments.
+// Note: Delivery_Days is NOT DAX. It was added in Power Query (M):
+//   if [Order_Status] = "Delivered" then Duration.Days([Delivery_Date] - [Order_Date]) else null
+// =====================================================================
+
+
+// ---------------------------------------------------------------------
+// PART A - MODEL OBJECTS (saved inside the .pbix)
+// ---------------------------------------------------------------------
+
+// A1. Calculated table: Calendar  (Home > New table)
+//     1,096 rows (2024-01-01 to 2026-12-31). Date column type = Date.
+//     Marked as date table. Relationship: sales[Order_Date] (*) -> Calendar[Date] (1)
+Calendar =
+ADDCOLUMNS(
+    CALENDAR(DATE(2024,1,1), DATE(2026,12,31)),
+    "Year", YEAR([Date]),
+    "Month Number", MONTH([Date]),
+    "Month", FORMAT([Date], "MMM"),
+    "Year-Month", FORMAT([Date], "YYYY-MM")
+)
+
+// A2. Calculated column in products  (Table tools > New column)
+Discount Band =
+SWITCH(
+    TRUE(),
+    products[Discount_Percent] <= 15, "05-15%",
+    products[Discount_Percent] <= 25, "16-25%",
+    products[Discount_Percent] <= 35, "26-35%",
+    "36-50%"
+)
+
+// ----- Measures in the sales table -----
+
+// A3. Revenue = Delivered orders only. Format: Decimal, 2 places
+//     Expected: 4741566354.41
+Revenue =
+CALCULATE(
+    SUM(sales[Total_Amount]),
+    sales[Order_Status] = "Delivered"
+)
+
+// A4. Expected: 200139
+Delivered Orders =
+CALCULATE(
+    COUNTROWS(sales),
+    sales[Order_Status] = "Delivered"
+)
+
+// A5. Average order value. Format: Decimal, 2 places
+//     Expected: 23691.37
+AOV =
+DIVIDE([Revenue], [Delivered Orders])
+
+// A6. All orders, any status. Expected: 250000
+Total Orders =
+COUNTROWS(sales)
+
+// A7. Base = ALL orders. Format: Percentage, 2 places
+//     Expected: 0.050028 (12507 / 250000) = 5.00%
+Cancellation Rate =
+DIVIDE(
+    CALCULATE(COUNTROWS(sales), sales[Order_Status] = "Cancelled"),
+    [Total Orders]
+)
+
+// A8. Base = ALL orders. Format: Percentage, 2 places
+//     Expected: 0.049972 (12493 / 250000) = 5.00%
+Return Rate =
+DIVIDE(
+    CALCULATE(COUNTROWS(sales), sales[Order_Status] = "Returned"),
+    [Total Orders]
+)
+
+// A9. Delivered units. Format: Whole number. Expected: 249834
+Units Sold =
+CALCULATE(
+    SUM(sales[Quantity]),
+    sales[Order_Status] = "Delivered"
+)
+
+// A10. AVERAGE skips blanks, so only Delivered orders count.
+//      Format: Decimal, 2 places. Expected: 4.50
+Avg Delivery Days =
+AVERAGE(sales[Delivery_Days])
+
+// A11. For KPI card (Step 5a - create it if not done yet).
+//      Format: Decimal, 2 places. Expected: 474.16
+Revenue (Cr) =
+DIVIDE([Revenue], 10000000)
+
+// ----- Measures in the customers table -----
+
+// A12. Counts ALL registered customers (also those with no Delivered order)
+//      Expected: 40000
+Registered Customers =
+COUNTROWS(customers)
+
+// A13. Format: Decimal, 2 places. Expected (26-35): 145996.76
+Revenue per Customer =
+DIVIDE([Revenue], [Registered Customers])
+
+
+// ---------------------------------------------------------------------
+// PART B - VERIFICATION QUERIES (DAX query view)
+// Note: query view rounds to 2 decimals and ignores % formats,
+// so rates are multiplied by 100 or wrapped in FORMAT().
+// ---------------------------------------------------------------------
+
+// B1. KPI check
+//     Revenue 4741566354.41 | Delivered Orders 200139 | AOV 23691.37
+//     Total Orders 250000 | Cancellation Rate 0.05 | Return Rate 0.05
+EVALUATE
+ROW(
+    "Revenue", [Revenue],
+    "Delivered Orders", [Delivered Orders],
+    "AOV", [AOV],
+    "Total Orders", [Total Orders],
+    "Cancellation Rate", [Cancellation Rate],
+    "Return Rate", [Return Rate]
+)
+
+// B2. Rate check (reverses the division to get exact counts)
+//     Cancelled Check 12507 | Returned Check 12493
+EVALUATE
+ROW(
+    "Cancellation Rate", [Cancellation Rate],
+    "Return Rate", [Return Rate],
+    "Cancelled Check", [Cancellation Rate] * [Total Orders],
+    "Returned Check", [Return Rate] * [Total Orders]
+)
+
+// B3. Age group: customers, revenue, revenue per registered customer
+//     18-25  9876  1189855281.40 120479.47
+//     26-35 14059  2052568493.75 145996.76
+//     36-45  8011  1164181304.58 145322.84
+//     46-55  4841   201629735.92  41650.43
+//     56-65  2437   102135879.27  41910.50
+//     65+     776    31195659.49  40200.59
+EVALUATE
+SUMMARIZECOLUMNS(
+    customers[Age_Group],
+    "Customers", [Registered Customers],
+    "Revenue", [Revenue],
+    "Rev per Customer", [Revenue per Customer]
+)
+ORDER BY customers[Age_Group]
+
+// B4. Category: revenue and units
+//     Electronics 3443287971.18 66757 | Home 573286014.19 33680
+//     Sports 379391823.29 29318 | Fashion 266579396.78 49807
+//     Grocery 33458775.10 33346 | Beauty 30659050.75 16734
+//     Books 14903323.12 20192
+EVALUATE
+SUMMARIZECOLUMNS(
+    products[Category],
+    "Revenue", [Revenue],
+    "Units Sold", [Units Sold]
+)
+ORDER BY [Revenue] DESC
+
+// B5. Monthly revenue (tests the Calendar relationship)
+//     25 rows (2024-06 to 2026-06)
+//     Highest Mar 2026 = 199055440.31 | Lowest Feb 2025 = 172127381.41
+EVALUATE
+SUMMARIZECOLUMNS(
+    Calendar[Year-Month],
+    "Revenue", [Revenue]
+)
+ORDER BY Calendar[Year-Month]
+
+// B6. Payment mode: revenue, share, cancel and return rates
+//     UPI 2539151559.75 53.55 5.06 4.92
+//     COD 1475101095.12 31.11 4.90 5.10
+//     Debit Card 503672534.23 10.62 5.04 5.01
+//     Credit Card 223641165.31 4.72 5.01 5.11
+EVALUATE
+SUMMARIZECOLUMNS(
+    sales[Payment_Mode],
+    "Revenue", [Revenue],
+    "Share %", DIVIDE([Revenue], CALCULATE([Revenue], REMOVEFILTERS(sales))) * 100,
+    "Cancel %", [Cancellation Rate] * 100,
+    "Return %", [Return Rate] * 100
+)
+ORDER BY [Revenue] DESC
+
+// B7. Revenue by state (10 rows, total = 4741566354.41)
+//     Top 5: Uttar Pradesh 618705870.26 | Rajasthan 604744565.25
+//     Haryana 597720667.28 | Maharashtra 484760886.62 | Punjab 476840778.69
+EVALUATE
+SUMMARIZECOLUMNS(
+    customers[State],
+    "Revenue", [Revenue]
+)
+ORDER BY [Revenue] DESC
+
+// B8. Revenue by city (39 rows)
+//     Top 5: Madurai 136011681.53 (2.87%) | New Delhi 133727802.33
+//     Howrah 127147185.95 | Dwarka 126634717.86 | Kanpur 126482411.04
+//     Delhi is split across 3 city labels -> report Delhi at state level.
+EVALUATE
+SUMMARIZECOLUMNS(
+    customers[City],
+    "Revenue", [Revenue],
+    "Share %", DIVIDE([Revenue], CALCULATE([Revenue], REMOVEFILTERS(customers))) * 100
+)
+ORDER BY [Revenue] DESC
+
+// B9. Coupons (ALL orders)
+//     (blank) 199815 23884.46 0 | SAVE10 24997 24247.08 2424.71
+//     DIWALI100 12609 24500.17 100 | FLAT50 12579 24204.29 50
+//     Net per order vs no coupon (calculated by hand):
+//     DIWALI100 +515.71 | FLAT50 +269.83 | SAVE10 -2062.09
+//     Association, not causation. No cost data, so not profit.
+EVALUATE
+SUMMARIZECOLUMNS(
+    sales[Coupon_Code],
+    "Orders", [Total Orders],
+    "Avg Order Value", AVERAGE(sales[Order_Value]),
+    "Avg Discount", AVERAGE(sales[Coupon_Discount])
+)
+ORDER BY [Orders] DESC
+
+// B10. Average delivery days by state (4 decimals)
+//      Fastest West Bengal 4.4908 | Slowest Gujarat 4.5128
+EVALUATE
+SUMMARIZECOLUMNS(
+    customers[State],
+    "Avg Days", FORMAT([Avg Delivery Days], "0.0000")
+)
+ORDER BY [Avg Days] ASC
+
+// B11. Discount bands: units per product (Delivered)
+//      05-15% 473 124.19 | 16-25% 433 123.35
+//      26-35% 452 122.94 | 36-50% 642 127.90
+//      No steady pattern; differences are small.
+EVALUATE
+SUMMARIZECOLUMNS(
+    products[Discount Band],
+    "Products", COUNTROWS(products),
+    "Units Sold", [Units Sold],
+    "Units per Product", DIVIDE([Units Sold], COUNTROWS(products))
+)
+ORDER BY products[Discount Band]
