@@ -34,6 +34,8 @@ Three CSV files from Kaggle (synthetic data, so the patterns are very uniform):
 | 2 | MySQL Workbench | Rebuilt the cleaned tables and all 10 questions in SQL |
 | 3 | Power BI Desktop | Power Query cleaning, data model, DAX measures, one-page dashboard |
 
+![Excel dashboard](Excel_Dashboard.png)
+
 ## 3. Questions answered
 
 1. How does revenue change month by month?
